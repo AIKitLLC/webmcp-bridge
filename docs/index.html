@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebMCP Bridge — Let any MCP client call the tools web pages register</title>
+<meta name="description" content="A Chrome extension + local MCP bridge that lets any MCP client discover and call WebMCP tools registered by web pages.">
+<style>
+  :root{
+    --bg:#ffffff; --fg:#1a1d21; --muted:#5b6470; --card:#f4f6f8; --border:#d9dee4;
+    --accent:#0b62d6; --code-bg:#eef1f4; --ok:#0a7d33;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#101418; --fg:#e8ecf0; --muted:#9aa6b2; --card:#171c22; --border:#2a323c;
+      --accent:#5ea2ff; --code-bg:#1c232c; --ok:#4cc06e;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--fg);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  main{max-width:760px; margin:0 auto; padding:2.5rem 1.25rem 4rem}
+  h1{font-size:2rem; line-height:1.2; margin:.2rem 0 .5rem}
+  h2{font-size:1.35rem; margin:2.4rem 0 .6rem; padding-top:1.2rem; border-top:1px solid var(--border)}
+  h3{font-size:1.05rem; margin:1.4rem 0 .4rem}
+  p,li{color:var(--fg)}
+  .lede{font-size:1.12rem; color:var(--muted)}
+  a{color:var(--accent)}
+  code{background:var(--code-bg); padding:.1em .35em; border-radius:4px; font-size:.88em}
+  pre{background:var(--code-bg); padding:1rem; border-radius:8px; overflow-x:auto}
+  pre code{background:none; padding:0}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:10px; padding:1rem 1.2rem; margin:1rem 0}
+  table{border-collapse:collapse; width:100%; margin:.8rem 0}
+  th,td{border:1px solid var(--border); padding:.45rem .6rem; text-align:left; font-size:.95rem}
+  th{background:var(--card)}
+  .pass{color:var(--ok); font-weight:600}
+  .tag{display:inline-block; border:1px solid var(--border); border-radius:999px; padding:.05rem .6rem; font-size:.8rem; color:var(--muted); margin-right:.4rem}
+  figure{margin:1.2rem 0}
+  figcaption{color:var(--muted); font-size:.9rem; text-align:center; margin-top:.4rem}
+  footer{margin-top:3rem; padding-top:1rem; border-top:1px solid var(--border); color:var(--muted); font-size:.9rem}
+  ol li, ul li{margin:.3rem 0}
+</style>
+</head>
+<body>
+<main>
+
+<p><span class="tag">Chrome extension</span><span class="tag">MCP</span><span class="tag">WebMCP</span><span class="tag">Prototype</span></p>
+<h1>WebMCP Bridge</h1>
+<p class="lede">A Chrome extension + local Node bridge that lets <strong>any MCP client</strong> discover and call the <strong>WebMCP tools a web page registers</strong> — no scraping, no pixel-guessing.</p>
+
+<h2>Why this exists</h2>
+<p>Today, when an AI agent wants to use a website, it usually has to screenshot the page, parse the DOM, and simulate clicks. That is slow, brittle, and token-hungry. <strong>WebMCP</strong> flips the model: the page itself declares structured, callable tools — name, description, typed input schema — through the browser's <code>document.modelContext</code> API, and an agent calls those tools directly. Google quotes roughly an <strong>89% token saving</strong> for WebMCP-style tool calls versus pixel- or DOM-based actuation (Google's figure, from its WebMCP materials).</p>
+<p>The catch: right now only the browser's own built-in agent can see a page's WebMCP tools. External MCP clients — Claude Code, Claude Desktop, and other MCP hosts — cannot. <strong>WebMCP Bridge closes that gap</strong> using the MCP-B pattern: an extension hub inside Chrome, plus a small local bridge that translates between the browser and the MCP protocol.</p>
+
+<h2>Architecture</h2>
+<figure>
+<svg viewBox="0 0 720 210" width="100%" role="img" aria-label="Architecture diagram: page registers tools via document.modelContext; the extension hub aggregates tools per tab; a localhost WebSocket bridge with pairing token connects to an MCP server over stdio; any MCP client connects to that server." style="background:transparent">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="currentColor"></path>
+    </marker>
+  </defs>
+  <g font-family="inherit" font-size="12.5" fill="currentColor">
+    <rect x="10" y="70" width="130" height="70" rx="8" fill="none" stroke="currentColor" opacity="0.9"></rect>
+    <text x="75" y="98" text-anchor="middle">Web page</text>
+    <text x="75" y="118" text-anchor="middle" opacity="0.65">document.modelContext</text>
+
+    <rect x="200" y="70" width="140" height="70" rx="8" fill="none" stroke="currentColor" opacity="0.9"></rect>
+    <text x="270" y="98" text-anchor="middle">Extension hub</text>
+    <text x="270" y="118" text-anchor="middle" opacity="0.65">tools per tab (MV3)</text>
+
+    <rect x="400" y="70" width="150" height="70" rx="8" fill="none" stroke="currentColor" opacity="0.9"></rect>
+    <text x="475" y="98" text-anchor="middle">Local bridge</text>
+    <text x="475" y="118" text-anchor="middle" opacity="0.65">WebSocket + MCP (stdio)</text>
+
+    <rect x="610" y="70" width="100" height="70" rx="8" fill="none" stroke="currentColor" opacity="0.9"></rect>
+    <text x="660" y="98" text-anchor="middle">MCP client</text>
+    <text x="660" y="118" text-anchor="middle" opacity="0.65">Claude Code…</text>
+
+    <line x1="140" y1="105" x2="196" y2="105" stroke="currentColor" marker-end="url(#arr)"></line>
+    <line x1="340" y1="105" x2="396" y2="105" stroke="currentColor" marker-end="url(#arr)"></line>
+    <line x1="550" y1="105" x2="606" y2="105" stroke="currentColor" marker-end="url(#arr)"></line>
+
+    <text x="168" y="60" text-anchor="middle" opacity="0.65">registerTool</text>
+    <text x="368" y="52" text-anchor="middle" opacity="0.65">ws://127.0.0.1:8765</text>
+    <text x="368" y="68" text-anchor="middle" opacity="0.65">pairing token</text>
+    <text x="578" y="60" text-anchor="middle" opacity="0.65">stdio</text>
+
+    <text x="360" y="180" text-anchor="middle" opacity="0.65">Page handlers stay in the page. The bridge never scrapes — it only relays explicit tool calls and their results.</text>
+  </g>
+</svg>
+<figcaption>Page → extension hub → localhost bridge → MCP server (stdio) → any MCP client.</figcaption>
+</figure>
+<ol>
+  <li><strong>The page registers tools</strong> with <code>document.modelContext.registerTool(...)</code> (the bridge also feature-detects the older <code>navigator.modelContext</code> host).</li>
+  <li><strong>The extension hub</strong> mirrors each registration, aggregates tools <em>per tab</em>, and namespaces them as <code>tab_&lt;tabId&gt;__&lt;toolName&gt;</code>.</li>
+  <li><strong>The bridge</strong> (a small Node program) accepts the extension's outbound WebSocket on <code>ws://127.0.0.1:8765</code>, gated by a <strong>pairing token</strong>, and serves those tools as a standard <strong>MCP server over stdio</strong>.</li>
+  <li><strong>Any MCP client</strong> lists and calls the tools; each call is routed back into the tab, where the page's own handler executes it in the page's own context.</li>
+</ol>
+
+<h2>Measured results (this project, 2026-12-11)</h2>
+<p>Two layers of proof, both automated and reproducible from the repo:</p>
+<table>
+  <tr><th>Suite</th><th>Result</th><th>What it proves</th></tr>
+  <tr><td>Protocol harness (<code>node test/run-tests.mjs</code>)</td><td class="pass">14/14 PASS</td><td>Real bridge + simulated extension/page: pairing, namespacing, annotation pass-through, exact call results, instructive errors, wrong-token rejection.</td></tr>
+  <tr><td>Real-Chrome E2E (<code>node e2e/run-e2e.mjs</code>)</td><td class="pass">15/15 PASS</td><td>The full in-browser chain against a live page — the path a simulation cannot prove.</td></tr>
+</table>
+<p>The E2E ran on <strong>Chrome 159</strong> (Chrome for Testing) against the live NHTSA VIN-decoder demo (<a href="https://aikitllc.github.io/nhtsa-edge-api/">aikitllc.github.io/nhtsa-edge-api</a>), a page whose WASM engine registers 6 WebMCP tools:</p>
+<table>
+  <tr><th>Measurement</th><th>Value</th></tr>
+  <tr><td>Tools discovered via MCP <code>tools/list</code></td><td><strong>6/6</strong> — decode_vin_full, decode_lookups, lookup_wmi, models_for_make, get_benchmarks, compare_with_live</td></tr>
+  <tr><td><code>lookup_wmi</code> round-trip</td><td><strong>6&nbsp;ms</strong> — WMI <code>5YJ</code> → manufacturer “TESLA, INC.”, make Tesla ✓</td></tr>
+  <tr><td><code>models_for_make</code> round-trip</td><td><strong>7&nbsp;ms</strong> — Honda → <code>model_count</code> 361, Accord/Civic present ✓</td></tr>
+  <tr><td><code>decode_vin_full</code> round-trip (first call)</td><td><strong>1,695&nbsp;ms</strong> — VIN <code>5YJ3E1EA7KF317000</code> → Tesla Model 3, model year 2019 ✓ (first full decode fetches that VIN's pattern shards, hence slower)</td></tr>
+</table>
+<p>Every called result was asserted against known ground truth (the Tesla VIN decode and the Honda model list) — matches were exact, not eyeballed.</p>
+
+<div class="card">
+<h3 style="margin-top:0">Lesson the E2E caught (that the harness never could)</h3>
+<p>The first real-Chrome runs failed every call in ~2–10&nbsp;ms with <em>“The message port closed before a response was received.”</em> Root cause: the hub passes a response callback to <code>chrome.tabs.sendMessage</code>, but the content script never called <code>sendResponse</code> — results return asynchronously by design — so Chrome set <code>lastError</code> on every delivered call and the hub aborted it. Fix: the content script now acknowledges synchronously with <code>sendResponse({accepted: true})</code>; the real result still arrives via the async channel. Moral: if your design returns results asynchronously, <strong>ack the message synchronously</strong> — and run at least one test in a real browser, because a simulated messaging path will not surface this.</p>
+</div>
+
+<h2>Install &amp; use</h2>
+<h3>1. Load the extension (unpacked)</h3>
+<ol>
+  <li>Clone the repo: <code>git clone https://github.com/AIKitLLC/webmcp-bridge</code></li>
+  <li>Open <code>chrome://extensions</code> in Chrome.</li>
+  <li>Enable <strong>Developer mode</strong> (top right).</li>
+  <li>Click <strong>Load unpacked</strong> and select the repo's <code>extension/</code> folder.</li>
+</ol>
+<h3>2. Start the bridge</h3>
+<pre><code>cd bridge
+npm install
+node server.mjs
+# stderr prints: pairing token: &lt;token&gt;   ← copy this</code></pre>
+<p>Keep it running. Stdout is the MCP channel — the token and all logs go to stderr on purpose. You can also fix the token yourself with <code>WEBMCP_BRIDGE_TOKEN</code>.</p>
+<h3>3. Pair the extension</h3>
+<p>Click the extension icon, paste the pairing token, and choose <strong>Save token &amp; reconnect</strong>. The status dot turns green when paired.</p>
+<h3>4. Open a WebMCP page and connect a client</h3>
+<p>Open a page that registers tools — e.g. <a href="https://aikitllc.github.io/nhtsa-edge-api/">the NHTSA demo</a> — then point an MCP client at the bridge. With Claude Code:</p>
+<pre><code>claude mcp add webmcp-bridge -- node /ABSOLUTE/PATH/webmcp-bridge/bridge/server.mjs</code></pre>
+<p>Or with a generic MCP config (Claude Desktop and others):</p>
+<pre><code>{
+  "mcpServers": {
+    "webmcp-bridge": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/webmcp-bridge/bridge/server.mjs"]
+    }
+  }
+}</code></pre>
+<p>Ask the client to list tools: page tools appear as <code>tab_&lt;tabId&gt;__&lt;toolName&gt;</code>, and calls execute live in the page.</p>
+<h3>Manual test on a Mac (4 steps, ~3 minutes)</h3>
+<p>The repo's <code>mac-manual/</code> folder bundles a guided manual test (script + instructions). In short: (1) run the bundled script — it starts the bridge with a one-off test token and waits; (2) load the extension unpacked and paste the token in the popup until it shows “Connected”; (3) open the NHTSA demo and let its ~9&nbsp;MB snapshot load; (4) watch the terminal call three read-only tools through the extension into the page's WASM engine and print PASS/FAIL against ground truth.</p>
+
+<h2>Security model</h2>
+<ul>
+  <li><strong>Localhost only.</strong> The bridge binds <code>127.0.0.1</code>; nothing is exposed to the network.</li>
+  <li><strong>Pairing token.</strong> The extension must present the token before anything else is accepted — other local processes cannot just connect.</li>
+  <li><strong>Calls are explicit.</strong> A tool runs only when an MCP client calls it. The extension never reads page content; the only payloads that leave the browser are tool metadata the page chose to register and results the page's own handler returned for a call.</li>
+  <li><strong>Handlers stay in the page.</strong> Tool code executes in the page's own context, under the page's own origin and permissions — the bridge adds no new privileges.</li>
+  <li><strong>Minimal extension permissions:</strong> <code>activeTab</code>, <code>scripting</code>, <code>storage</code> (token only), <code>tabs</code> (lifecycle/metadata), plus host access for the two content scripts. No <code>webRequest</code>, no history, no cookies.</li>
+</ul>
+
+<h2>Honest limits</h2>
+<ul>
+  <li><strong>WebMCP is a W3C draft in Chrome preview.</strong> The API has already been renamed three times (<code>window.agent</code> → <code>navigator.modelContext</code> → <code>document.modelContext</code>). The bridge feature-detects both current hosts and both the <code>registerTool</code> and older <code>provideContext</code> shapes, but a future rename can still break the native path (the polyfill path keeps working).</li>
+  <li><strong>MV3 service-worker lifetime.</strong> Chrome may idle-stop the hub's service worker; it reconnects when it wakes, but a fully asleep worker can miss a call until an extension event wakes it. Fine for a prototype, not for a store build.</li>
+  <li><strong>One extension connection at a time.</strong> A second browser pairing replaces the first. Tab ids in tool names also change across browser restarts, so clients should re-list tools per session (normal MCP behaviour).</li>
+  <li><strong>Page handlers can be slow.</strong> A hung page handler stalls its call; the bridge times out at 30&nbsp;s with an instructive error.</li>
+  <li><strong>Prototype, not store-published.</strong> No icons, no store listing, no signing — load it unpacked.</li>
+</ul>
+
+<h2>Links</h2>
+<ul>
+  <li>This repo: <a href="https://github.com/AIKitLLC/webmcp-bridge">github.com/AIKitLLC/webmcp-bridge</a></li>
+  <li>WebMCP spec: <a href="https://github.com/webmachinelearning/webmcp">github.com/webmachinelearning/webmcp</a></li>
+  <li>MCP-B (the pattern this follows; libraries MIT, no code copied): <a href="https://github.com/WebMCP-org">github.com/WebMCP-org</a></li>
+  <li>Live test page: <a href="https://aikitllc.github.io/nhtsa-edge-api/">NHTSA VIN decoder — offline, in your browser</a></li>
+</ul>
+
+<footer>
+<p>WebMCP Bridge is an original-code prototype by AI Kit LLC. The architecture follows the publicly documented MCP-B pattern (extension hub + protocol translation); no MCP-B code is used — their official extension is closed-source and the community POC extension is AGPL.</p>
+</footer>
+
+</main>
+</body>
+</html>

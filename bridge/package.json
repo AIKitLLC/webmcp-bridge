@@ -1,0 +1,1 @@
+{"dependencies":{"@modelcontextprotocol/sdk":"^1.25.0","ws":"^8.18.0"},"description":"Node companion bridge: exposes WebMCP page tools (via the WebMCP Bridge Chrome extension) as an MCP server over stdio.","engines":{"node":">=18"},"main":"server.mjs","name":"webmcp-bridge-server","private":true,"scripts":{"start":"node server.mjs"},"type":"module","version":"0.1.0"}

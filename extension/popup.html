@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WebMCP Bridge</title>
+<style>
+  body { font-family: system-ui, sans-serif; font-size: 13px; margin: 12px; width: 320px; color: #1a1a1a; }
+  h1 { font-size: 14px; margin: 0 0 8px; }
+  .row { margin: 6px 0; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c0392b; vertical-align: middle; margin-right: 6px; }
+  .dot.on { background: #27ae60; }
+  input[type="text"] { width: 100%; box-sizing: border-box; padding: 5px; font-family: monospace; font-size: 12px; }
+  button { padding: 5px 10px; cursor: pointer; }
+  .tab { border-top: 1px solid #ddd; padding: 6px 0; }
+  .tab .title { font-weight: 600; word-break: break-all; }
+  .tab .url { color: #666; font-size: 11px; word-break: break-all; }
+  .tab ul { margin: 4px 0 0 16px; padding: 0; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+  <h1>WebMCP Bridge</h1>
+  <div class="row"><span id="dot" class="dot"></span><span id="status">checking…</span></div>
+  <div class="row muted" id="bridge-url"></div>
+
+  <div class="row">
+    <label for="token">Pairing token (printed by the bridge on startup):</label>
+    <input type="text" id="token" placeholder="paste token from bridge console" autocomplete="off">
+  </div>
+  <div class="row">
+    <button id="save">Save token &amp; reconnect</button>
+    <button id="refresh">Refresh</button>
+  </div>
+
+  <div id="tabs"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

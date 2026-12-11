@@ -1,0 +1,11 @@
+# Dependencies
+node_modules/
+
+# Puppeteer / Chrome-for-Testing downloads and caches
+.cache/
+e2e/.local-chromium/
+.puppeteer/
+
+# Logs and OS noise
+*.log
+.DS_Store
